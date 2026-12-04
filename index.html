@@ -714,7 +714,121 @@ function animatePlayer(player,moving) {
 
 // GOALKEEPER AI
 
+
 function updateGoalkeeper(keeper,isHome) {
+  const p = keeper.group.position;
+  const g = keeper.group;
+
+  // Initialise diving state
+  if (g.userData.diveTimer === undefined) {
+    g.userData.diveTimer = 0;
+    g.userData.diveDirection = 0;
+    g.userData.diveBaseX = p.x;
+  }
+
+  const timer = g.userData.diveTimer;
+
+  // Goalkeeper home positions
+  const homeZ = 41;
+  const awayZ = -41;
+  const goalZ = isHome ? homeZ : awayZ;
+
+  // Is the ball approaching this goalkeeper?
+  const approaching = isHome
+    ? ballVelocity.z > 0
+    : ballVelocity.z < 0;
+
+  const nearGoal =
+    Math.abs(ball.position.z-goalZ) < 9;
+
+  const defending = nearGoal || (
+    isHome ? ball.position.z > 25 :
+             ball.position.z < -25
+  );
+
+  // Start a dive when the ball approaches
+  if (
+    timer <= 0 &&
+    approaching &&
+    nearGoal &&
+    Math.abs(ball.position.x-p.x) < 9
+  ) {
+    g.userData.diveTimer = 0.65;
+
+    g.userData.diveDirection =
+      ball.position.x < p.x ? -1 : 1;
+
+    g.userData.diveBaseX = p.x;
+
+    // Save the ball and push it away
+    ballVelocity.x =
+      g.userData.diveDirection * 1.0;
+
+    ballVelocity.z = isHome ? -1.5 : 1.5;
+
+    document.getElementById("status").textContent =
+      "INCREDIBLE DIVING SAVE!";
+  }
+
+  // Perform the diving animation
+  if (g.userData.diveTimer > 0) {
+    g.userData.diveTimer -= 0.016;
+
+    const progress =
+      1 - Math.max(0,g.userData.diveTimer)/0.65;
+
+    const direction = g.userData.diveDirection;
+
+    p.x = g.userData.diveBaseX +
+      Math.sin(progress*Math.PI)*1.8*direction;
+
+    g.rotation.z =
+      -direction*Math.sin(progress*Math.PI)*0.9;
+
+    g.rotation.x =
+      Math.sin(progress*Math.PI)*0.25;
+
+    g.position.y =
+      Math.sin(progress*Math.PI)*0.5;
+
+    // Stretch arms during the dive
+    keeper.leftArm.rotation.z = -0.8;
+    keeper.rightArm.rotation.z = 0.8;
+
+    if(g.userData.diveTimer <= 0) {
+      g.rotation.z = 0;
+      g.rotation.x = 0;
+      g.position.y = 0;
+      keeper.leftArm.rotation.z = 0;
+      keeper.rightArm.rotation.z = 0;
+      p.x = g.userData.diveBaseX;
+    }
+
+    return;
+  }
+
+  // Return to normal goalkeeper position
+  const targetX = defending
+    ? THREE.MathUtils.clamp(ball.position.x,-5,5)
+    : 0;
+
+  p.x += (targetX-p.x)*0.07;
+  p.z += (goalZ-p.z)*0.08;
+
+  // Reset diving posture
+  g.rotation.z = 0;
+  g.rotation.x = 0;
+  g.position.y = 0;
+
+  // Track the ball
+  if(defending) {
+    g.rotation.y = isHome ? 0 : Math.PI;
+  }
+
+  keeper.leftArm.rotation.z = 0;
+  keeper.rightArm.rotation.z = 0;
+}
+
   const p = keeper.group.position;
 
   const defending = isHome
