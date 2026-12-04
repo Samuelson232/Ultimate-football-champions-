@@ -782,9 +782,10 @@ function animate() {
   p.x = THREE.MathUtils.clamp(p.x,-28,28);
   p.z = THREE.MathUtils.clamp(p.z,-43,43);
 
-  animatePlayer(user,moving);
-updateGoalkeeper(homeKeeper,true);
-updateGoalkeeper(awayKeeper,false);
+    animatePlayer(user,moving);
+
+  updateGoalkeeper(homeKeeper,true);
+  updateGoalkeeper(awayKeeper,false);
   // Ball movement
 
   ball.position.addScaledVector(
