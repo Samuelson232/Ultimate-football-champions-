@@ -183,7 +183,19 @@ function animate() {
   if(keys.s || keys.arrowdown) p.z+=speed;
   if(keys.a || keys.arrowleft) p.x-=speed;
   if(keys.d || keys.arrowright) p.x+=speed;
+const moving =
+  keys.w || keys.a || keys.s || keys.d ||
+  keys.arrowup || keys.arrowdown ||
+  keys.arrowleft || keys.arrowright;
 
+if (moving) walkCycle += 0.18;
+
+const swing = moving ? Math.sin(walkCycle) * 0.65 : 0;
+
+user.leftLeg.rotation.x = swing;
+user.rightLeg.rotation.x = -swing;
+user.leftArm.rotation.x = -swing * 0.6;
+user.rightArm.rotation.x = swing * 0.6;
   p.x=THREE.MathUtils.clamp(p.x,-28,28);
   p.z=THREE.MathUtils.clamp(p.z,-43,43);
 
