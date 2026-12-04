@@ -542,6 +542,19 @@ createPlayer(12,10,0x164cbd);
 createPlayer(-12,-12,0x164cbd);
 createPlayer(12,-12,0x164cbd);
 
+// SPECIAL GOALKEEPERS
+
+const homeKeeper = createPlayer(
+  0,41,0xf1c65f
+);
+
+const awayKeeper = createPlayer(
+  0,-41,0xff8c00
+);
+
+homeKeeper.group.scale.set(1.15,1.15,1.15);
+awayKeeper.group.scale.set(1.15,1.15,1.15);
+
 // Opponents
 
 createPlayer(0,-10,0xc62828);
@@ -699,6 +712,45 @@ function animatePlayer(player,moving) {
 // GAME LOOP
 // ---------------------------------
 
+// GOALKEEPER AI
+
+function updateGoalkeeper(keeper,isHome) {
+  const p = keeper.group.position;
+
+  const defending = isHome
+    ? ball.position.z > 25
+    : ball.position.z < -25;
+
+  const targetX = defending
+    ? THREE.MathUtils.clamp(ball.position.x,-5,5)
+    : 0;
+
+  p.x += (targetX-p.x)*0.07;
+
+  const homeZ = 41;
+  const awayZ = -41;
+
+  p.z += ((isHome ? homeZ : awayZ)-p.z)*0.08;
+
+  const closeToBall =
+    Math.abs(ball.position.x-p.x)<1.8 &&
+    Math.abs(ball.position.z-p.z)<2.2;
+
+  if(closeToBall && defending) {
+    ballVelocity.z = isHome ? -1.2 : 1.2;
+    ballVelocity.x = (ball.position.x-p.x)*0.5;
+
+    keeper.leftArm.rotation.z = 0.9;
+    keeper.rightArm.rotation.z = -0.9;
+
+    document.getElementById("status").textContent =
+      "GREAT GOALKEEPER SAVE!";
+  } else {
+    keeper.leftArm.rotation.z = 0;
+    keeper.rightArm.rotation.z = 0;
+  }
+}
+
 const clock = new THREE.Clock();
 
 function animate() {
@@ -731,7 +783,8 @@ function animate() {
   p.z = THREE.MathUtils.clamp(p.z,-43,43);
 
   animatePlayer(user,moving);
-
+updateGoalkeeper(homeKeeper,true);
+updateGoalkeeper(awayKeeper,false);
   // Ball movement
 
   ball.position.addScaledVector(
