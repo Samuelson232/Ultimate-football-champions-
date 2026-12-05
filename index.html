@@ -29,16 +29,13 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #tackle{background:#ef6969}
 #switch{background:#8de06d}
 #start{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);padding:13px 22px;border:0;border-radius:12px;background:#f2c52e;color:#15251b;font-weight:900;font-size:16px;box-shadow:0 4px 18px #0008}
-#subButton{position:fixed;z-index:8;left:8px;top:8px;border:1px solid white;border-radius:9px;padding:9px 10px;background:#174b30;color:white;font-weight:bold;font-size:11px}
-#subPanel{display:none;position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(330px,92vw);padding:17px;border:2px solid #eacb45;border-radius:14px;background:#10251b;color:white;box-shadow:0 5px 30px #000c}
-#subPanel h2{font-size:19px;margin:0 0 8px}
-#subPanel p{font-size:12px;color:#ddd;line-height:1.4}
-#subPanel label{display:block;font-size:12px;margin:12px 0 5px}
-#subPanel select{width:100%;padding:11px;border-radius:8px;border:1px solid #aaa;background:#fff;color:#111;font-size:14px}
-.subAction{width:100%;padding:11px;margin-top:10px;border:0;border-radius:8px;font-weight:bold;font-size:13px}
-#confirmSub{background:#f2c52e;color:#14251b}
-#closeSub{background:#456052;color:white}
-#subStatus{font-size:12px;color:#ffe36b;min-height:16px;margin-top:8px}
+.overlay{display:none;position:fixed;z-index:20;inset:0;background:#000c;align-items:center;justify-content:center;padding:20px}
+.panel{width:min(90%,360px);padding:25px 20px;border:2px solid #f2c52e;border-radius:18px;background:#10271c;color:white;text-align:center;box-shadow:0 8px 30px #000b}
+.panel h1{margin:0 0 12px;color:#f2c52e;font-size:30px}
+.panel p{font-size:15px;line-height:1.5}
+.panel button{margin-top:12px;padding:13px 18px;border:0;border-radius:10px;background:#f2c52e;color:#14251b;font-weight:900;font-size:14px}
+#celebration{display:none;position:fixed;z-index:12;left:50%;top:36%;transform:translate(-50%,-50%);width:90%;text-align:center;color:#ffe34b;font-weight:900;font-size:clamp(25px,7vw,48px);text-shadow:3px 3px 5px #000;pointer-events:none;animation:goalPop .45s infinite alternate}
+@keyframes goalPop{from{scale:1}to{scale:1.08}}
 @media(max-width:390px){
  .act{width:51px;height:51px;font-size:8px}
  #pad{grid-template-columns:repeat(3,43px);grid-template-rows:repeat(2,43px)}
@@ -57,7 +54,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 </div>
 
 <button id="sound" type="button">SOUND: OFF</button>
-<button id="subButton" type="button">SUBSTITUTIONS</button>
 
 <div id="help">
  Move: WASD / arrows<br>
@@ -81,24 +77,27 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
  <button class="act" id="shoot">SHOOT</button>
 </div>
 
-<div id="subPanel">
- <h2>Freetown United Substitutions</h2>
- <p>Choose a player to replace and select a substitute. You can make up to five substitutions per match. Goalkeeper substitutions are not enabled in this version.</p>
+<button id="start" type="button">START MATCH</button>
 
- <label for="playerOff">Player coming off</label>
- <select id="playerOff"></select>
+<div id="celebration">GOAL!</div>
 
- <label for="playerOn">Substitute coming on</label>
- <select id="playerOn"></select>
-
- <div id="subCount">Substitutions used: 0 / 5</div>
- <div id="subStatus"></div>
-
- <button class="subAction" id="confirmSub">CONFIRM SUBSTITUTION</button>
- <button class="subAction" id="closeSub">CLOSE</button>
+<div class="overlay" id="halfPanel">
+ <div class="panel">
+  <h1>HALF TIME!</h1>
+  <p id="halfScore">Freetown United 0 - 0 Opponents</p>
+  <p>Take a breath. The second half is about to begin!</p>
+  <button id="continueMatch">START SECOND HALF</button>
+ </div>
 </div>
 
-<button id="start" type="button">START MATCH</button>
+<div class="overlay" id="fullPanel">
+ <div class="panel">
+  <h1>FULL TIME!</h1>
+  <p id="finalScore">Freetown United 0 - 0 Opponents</p>
+  <p id="motmText">Man of the Match: To be announced</p>
+  <button id="replay">PLAY AGAIN</button>
+ </div>
+</div>
 
 <script>
 "use strict";
@@ -132,17 +131,20 @@ resize();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rand=(a,b)=>a+Math.random()*(b-a);
 
-let players=[],home=[],away=[],ball,active,carrier=null;
+let players=[],home=[],away=[],ball;
+let active,carrier=null;
 let started=false,finished=false;
-let homeScore=0,awayScore=0,seconds=0,last=0;
-let lastAction=0,lastTackle=0;
+let halftimePaused=false,halfTimeReached=false;
+
+let homeScore=0,awayScore=0,seconds=0;
+let last=0,lastAction=0,lastTackle=0;
 let soundOn=false,audio=null,crowd=null,lastCommentary=0;
 
-const keys=Object.create(null);
+let lastHomeTouch=null,lastAwayTouch=null;
+let celebrationUntil=0;
+let celebrationSide=null;
 
-let substitutionsUsed=0;
-const MAX_SUBSTITUTIONS=5;
-let bench=[];
+const keys=Object.create(null);
 
 function speak(text,priority=false){
  if(!soundOn||!("speechSynthesis" in window)||!text)return;
@@ -163,6 +165,7 @@ function speak(text,priority=false){
 
   if(v)u.voice=v;
   synth.speak(u);
+
  }catch(e){
   console.warn("Speech unavailable",e);
  }
@@ -174,13 +177,16 @@ function say(text){
 
 function commentary(text){
  const now=performance.now();
+
  if(now-lastCommentary<900)return;
+
  lastCommentary=now;
  speak(text,false);
 }
 
 function audioStart(){
  const AC=window.AudioContext||window.webkitAudioContext;
+
  if(!AC)return false;
 
  try{
@@ -216,6 +222,7 @@ function audioStart(){
   }
 
   return true;
+
  }catch(e){
   console.warn("Audio unavailable",e);
   return false;
@@ -238,8 +245,10 @@ function beep(freq=660,duration=.16){
 
   o.connect(g);
   g.connect(audio.destination);
+
   o.start(t);
   o.stop(t+duration);
+
  }catch(e){}
 }
 
@@ -252,7 +261,10 @@ $("sound").addEventListener("click",()=>{
    crowd.gain.gain.setTargetAtTime(0,audio.currentTime,.1);
   }
 
-  if("speechSynthesis"in window)window.speechSynthesis.cancel();
+  if("speechSynthesis"in window){
+   window.speechSynthesis.cancel();
+  }
+
   return;
  }
 
@@ -266,12 +278,24 @@ $("sound").addEventListener("click",()=>{
 
  beep(660);
  setTimeout(()=>beep(880),180);
+
  say("Sound is on. Welcome to Ultimate Football Champions.");
+
  setMessage(ok?"SOUND ENABLED":"VOICE ENABLED - DEVICE AUDIO UNAVAILABLE");
 });
 
 function setMessage(t){
  $("message").textContent=t;
+}
+
+function updateScore(){
+ $("score").textContent="FRE "+homeScore+" - "+awayScore+" OPP";
+}
+
+function updateClock(){
+ $("clock").textContent=
+  String(Math.floor(seconds/60)).padStart(2,"0")+":"+
+  String(Math.floor(seconds%60)).padStart(2,"0");
 }
 
 const pitch={w:70,h:104};
@@ -284,11 +308,14 @@ function makePlayer(name,team,role,x,z){
   angle:team==="home"?Math.PI:0,
   speed:role==="GK"?3.5:5.2,
   phase:rand(0,6),
-  cool:0
+  cool:0,
+  goals:0,
+  matchPoints:0
  };
 
  players.push(p);
  (team==="home"?home:away).push(p);
+
  return p;
 }
 
@@ -302,7 +329,9 @@ makePlayer("J D Wuri","home","LB",25,32);
 makePlayer("Dumbuya Jnr","home","CM",-10,18);
 makePlayer("Avay Spikes","home","CM",10,18);
 makePlayer("Jonathan","home","LW",-22,2);
+
 active=makePlayer("Adonish","home","CAM",0,7);
+
 makePlayer("Steven","home","RW",22,2);
 makePlayer("Ibrahim Prof","home","ST",0,-14);
 
@@ -316,39 +345,10 @@ makePlayer("Away LB","away","LB",25,-32);
 makePlayer("Away CM1","away","CM",-15,-17);
 makePlayer("Away CM2","away","CM",0,-20);
 makePlayer("Away CM3","away","CM",15,-17);
+
 makePlayer("Away LW","away","LW",-22,-4);
 makePlayer("Away ST","away","ST",0,-8);
 makePlayer("Away RW","away","RW",22,-4);
-
-// Substitute players begin off the pitch.
-function makeSub(name,role){
- return {
-  name,
-  team:"home",
-  role,
-  x:0,z:0,
-  vx:0,vz:0,
-  homeX:0,homeZ:0,
-  angle:Math.PI,
-  speed:5.2,
-  phase:rand(0,6),
-  cool:0
- };
-}
-
-bench=[
- makeSub("Mohamed Kamara","ST"),
- makeSub("Abdul Sesay","CM"),
- makeSub("Ibrahim Bangura","CB"),
- makeSub("Kallon","LW"),
- makeSub("Sorie","RB"),
- makeSub("Mustapha","GK"),
- makeSub("Alie Conteh","RW")
-];
-
-// Save the original starting lineup and bench for replay.
-const startingHome=home.slice();
-const startingBench=bench.map(p=>({...p}));
 
 ball={x:0,z:8,vx:0,vz:0};
 
@@ -356,29 +356,19 @@ function resetPositions(){
  for(const p of players){
   p.x=p.homeX;
   p.z=p.homeZ;
-  p.vx=0;
-  p.vz=0;
+  p.vx=p.vz=0;
   p.cool=0;
  }
 
  ball.x=0;
  ball.z=8;
- ball.vx=0;
- ball.vz=0;
+ ball.vx=ball.vz=0;
+
  carrier=null;
  active=home.find(p=>p.name==="Adonish")||home[8];
-}
 
-function resetForNewMatch(){
- home=startingHome.slice();
- bench=startingBench.map(p=>({...p}));
- players=home.concat(away);
-
- substitutionsUsed=0;
- $("subCount").textContent="Substitutions used: 0 / 5";
- $("subStatus").textContent="";
-
- resetPositions();
+ lastHomeTouch=null;
+ lastAwayTouch=null;
 }
 
 function project(x,z){
@@ -439,6 +429,7 @@ function drawPitch(){
  function line(x1,z1,x2,z2){
   const a=project(x1,z1);
   const b=project(x2,z2);
+
   ctx.beginPath();
   ctx.moveTo(a.x,a.y);
   ctx.lineTo(b.x,b.y);
@@ -475,6 +466,7 @@ function drawPitch(){
  for(const z of [-52,52]){
   const a=project(-5,z);
   const b=project(5,z);
+
   ctx.lineWidth=4;
   ctx.beginPath();
   ctx.moveTo(a.x,a.y);
@@ -556,6 +548,7 @@ function moveToward(p,x,z,dt,speed=p.speed){
 
  if(d>.2){
   const step=Math.min(d,speed*dt);
+
   p.x+=dx/d*step;
   p.z+=dz/d*step;
   p.angle=Math.atan2(dx,dz);
@@ -570,6 +563,7 @@ function nearest(team){
 
  for(const p of team){
   if(p.role==="GK")continue;
+
   const n=Math.hypot(p.x-ball.x,p.z-ball.z);
 
   if(n<d){
@@ -596,6 +590,7 @@ function updateUser(dt){
  if(n){
   dx/=n;
   dz/=n;
+
   active.x+=dx*8*dt;
   active.z+=dz*8*dt;
   active.angle=Math.atan2(dx,dz);
@@ -606,6 +601,9 @@ function updateUser(dt){
 
  if(!carrier&&Math.hypot(ball.x-active.x,ball.z-active.z)<1.8&&Math.hypot(ball.vx,ball.vz)<8){
   carrier=active;
+  lastHomeTouch=active;
+  active.matchPoints+=1;
+
   setMessage("BALL CONTROL");
   commentary(active.name+" has the ball.");
  }
@@ -637,8 +635,12 @@ function updateAI(team,dt,side){
  if(side==="away"&&chaser&&Math.hypot(chaser.x-ball.x,chaser.z-ball.z)<1.7&&chaser.cool<=0){
   chaser.cool=1.6;
   carrier=null;
+  lastAwayTouch=chaser;
+  chaser.matchPoints+=1;
+
   ball.vx=clamp((active.x-ball.x)*.5,-6,6);
   ball.vz=18;
+
   setMessage("OPPONENTS ATTACK");
   commentary("The opponents are on the attack!");
  }
@@ -655,13 +657,7 @@ function updateKeeper(p,z,isHomeGoal,dt){
  const tx=clamp(ball.x,-4.5,4.5);
  const danger=isHomeGoal?ball.z>25:ball.z< -25;
 
- moveToward(
-  p,
-  tx,
-  danger?z+(isHomeGoal?-2:2):z,
-  dt,
-  3.8
- );
+ moveToward(p,tx,danger?z+(isHomeGoal?-2:2):z,dt,3.8);
 
  const incoming=isHomeGoal?
   ball.vz>0&&ball.z>z-13:
@@ -671,6 +667,7 @@ function updateKeeper(p,z,isHomeGoal,dt){
 
  if(incoming&&cooldown<=0&&Math.abs(ball.x-p.x)<5&&Math.abs(ball.z-z)<5){
   carrier=null;
+
   ball.vx=ball.x<p.x?-8:8;
   ball.vz=isHomeGoal?-13:13;
 
@@ -693,7 +690,8 @@ function updateKeeper(p,z,isHomeGoal,dt){
 }
 
 function shoot(){
- if(!started||finished||performance.now()-lastAction<260)return;
+ if(!started||finished||halftimePaused||celebrationUntil>performance.now()||performance.now()-lastAction<260)return;
+
  lastAction=performance.now();
 
  if(carrier!==active&&Math.hypot(ball.x-active.x,ball.z-active.z)>3){
@@ -702,6 +700,9 @@ function shoot(){
  }
 
  carrier=null;
+ lastHomeTouch=active;
+ active.matchPoints+=2;
+
  ball.vx=Math.sin(active.angle)*8;
  ball.vz=Math.cos(active.angle)*29;
 
@@ -711,7 +712,8 @@ function shoot(){
 }
 
 function passBall(){
- if(!started||finished||performance.now()-lastAction<260)return;
+ if(!started||finished||halftimePaused||celebrationUntil>performance.now()||performance.now()-lastAction<260)return;
+
  lastAction=performance.now();
 
  if(carrier!==active&&Math.hypot(ball.x-active.x,ball.z-active.z)>3){
@@ -719,8 +721,7 @@ function passBall(){
   return;
  }
 
- let target=null;
- let best=1e9;
+ let target=null,best=1e9;
 
  for(const p of home){
   if(p===active||p.role==="GK")continue;
@@ -740,16 +741,21 @@ function passBall(){
  const n=Math.hypot(dx,dz)||1;
 
  carrier=null;
+ lastHomeTouch=active;
+ active.matchPoints+=1;
+
  ball.vx=dx/n*22;
  ball.vz=dz/n*22;
 
  setMessage("PASS TO "+target.name.toUpperCase());
  beep(520,.08);
+
  commentary("A pass from "+active.name+" to "+target.name+".");
 }
 
 function tackle(){
- if(!started||finished||performance.now()-lastTackle<800)return;
+ if(!started||finished||halftimePaused||celebrationUntil>performance.now()||performance.now()-lastTackle<800)return;
+
  lastTackle=performance.now();
 
  let p=null,d=1e9;
@@ -775,9 +781,12 @@ function tackle(){
   ball.vx=dx/n*12;
   ball.vz=dz/n*12;
 
+  active.matchPoints+=2;
+
   setMessage("GREAT TACKLE!");
   commentary("Excellent tackle by "+active.name+"!");
   beep(300,.1);
+
  }else{
   setMessage("NO OPPONENT CLOSE ENOUGH");
  }
@@ -804,169 +813,51 @@ function switchPlayer(){
  }
 }
 
-// SUBSTITUTION SYSTEM
-
-function refreshSubOptions(){
- const off=$("playerOff");
- const on=$("playerOn");
-
- off.innerHTML="";
- on.innerHTML="";
-
- for(const p of home){
-  if(p.role==="GK")continue;
-
-  const option=document.createElement("option");
-  option.value=p.name;
-  option.textContent=p.name+" ("+p.role+")";
-  off.appendChild(option);
- }
-
- for(const p of bench){
-  if(p.role==="GK")continue;
-
-  const option=document.createElement("option");
-  option.value=p.name;
-  option.textContent=p.name+" ("+p.role+")";
-  on.appendChild(option);
- }
-
- $("subCount").textContent="Substitutions used: "+substitutionsUsed+" / "+MAX_SUBSTITUTIONS;
-}
-
-function openSubPanel(){
- if(!started||finished){
-  setMessage("START A MATCH BEFORE MAKING SUBSTITUTIONS");
-  return;
- }
-
- $("subPanel").style.display="block";
- $("subStatus").textContent="";
- refreshSubOptions();
-}
-
-function closeSubPanel(){
- $("subPanel").style.display="none";
-}
-
-function makeSubstitution(){
- if(!started||finished){
-  $("subStatus").textContent="You can only substitute during a match.";
-  return;
- }
-
- if(substitutionsUsed>=MAX_SUBSTITUTIONS){
-  $("subStatus").textContent="You have used all five substitutions.";
-  return;
- }
-
- const offName=$("playerOff").value;
- const onName=$("playerOn").value;
-
- const outgoing=home.find(p=>p.name===offName);
- const benchIndex=bench.findIndex(p=>p.name===onName);
-
- if(!outgoing||benchIndex<0){
-  $("subStatus").textContent="Choose both players first.";
-  return;
- }
-
- if(outgoing.role==="GK"){
-  $("subStatus").textContent="Goalkeeper substitutions are not enabled.";
-  return;
- }
-
- const incoming=bench[benchIndex];
-
- if(incoming.role==="GK"){
-  $("subStatus").textContent="A goalkeeper cannot replace an outfield player.";
-  return;
- }
-
- if(outgoing===incoming){
-  $("subStatus").textContent="Choose two different players.";
-  return;
- }
-
- // Give the substitute the position and formation place
- // of the player leaving the pitch.
- incoming.x=outgoing.x;
- incoming.z=outgoing.z;
- incoming.homeX=outgoing.homeX;
- incoming.homeZ=outgoing.homeZ;
- incoming.role=outgoing.role;
- incoming.team="home";
- incoming.speed=outgoing.speed;
- incoming.vx=0;
- incoming.vz=0;
- incoming.cool=0;
-
- const index=home.indexOf(outgoing);
-
- if(index<0){
-  $("subStatus").textContent="Unable to complete substitution.";
-  return;
- }
-
- // Replace the player in the same team position.
- home[index]=incoming;
-
- // Remove the outgoing player from the pitch.
- players=players.filter(p=>p!==outgoing);
- players.push(incoming);
-
- // If the outgoing player was controlled or had the ball,
- // transfer control and possession to the substitute.
- if(active===outgoing){
-  active=incoming;
- }
-
- if(carrier===outgoing){
-  carrier=incoming;
- }
-
- // The outgoing player joins the available bench.
- bench.splice(benchIndex,1);
- bench.push(outgoing);
-
- substitutionsUsed++;
-
- $("subCount").textContent="Substitutions used: "+substitutionsUsed+" / "+MAX_SUBSTITUTIONS;
- $("subStatus").textContent=outgoing.name+" replaced by "+incoming.name+"!";
-
- setMessage("SUBSTITUTION: "+incoming.name.toUpperCase()+" ON");
-
- commentary("Substitution for Freetown United. "+incoming.name+" comes on for "+outgoing.name+".");
-
- beep(740,.15);
-
- refreshSubOptions();
-
- if(substitutionsUsed>=MAX_SUBSTITUTIONS){
-  $("subStatus").textContent="Five substitutions used. No more changes allowed.";
- }
-
- if(bench.filter(p=>p.role!=="GK").length===0){
-  $("subStatus").textContent="No outfield substitutes remaining.";
- }
-}
-
-$("subButton").addEventListener("click",openSubPanel);
-$("closeSub").addEventListener("click",closeSubPanel);
-$("confirmSub").addEventListener("click",makeSubstitution);
-
 function goal(side){
+ if(celebrationUntil>performance.now())return;
+
+ let scorer=null;
+
  if(side==="home"){
   homeScore++;
-  setMessage("GOAL! FREETOWN UNITED!");
-  say("Goal! Freetown United have scored!");
+  scorer=lastHomeTouch;
+
+  if(scorer){
+   scorer.goals++;
+   scorer.matchPoints+=5;
+  }
+
+  const name=scorer?scorer.name:"Freetown United";
+
+  setMessage("GOAL! "+name.toUpperCase()+" SCORES!");
+  $("celebration").textContent="GOAL! "+name.toUpperCase()+"!";
+
+  say("Goal! "+name+" scores for Freetown United!");
+
  }else{
   awayScore++;
+  scorer=lastAwayTouch;
+
+  if(scorer){
+   scorer.goals++;
+   scorer.matchPoints+=5;
+  }
+
+  const name=scorer?scorer.name:"The opponents";
+
   setMessage("GOAL FOR THE OPPONENTS!");
-  say("Goal for the opponents!");
+  $("celebration").textContent="OPPONENTS SCORE!";
+
+  say("Goal for the opponents! "+name+" scores!");
  }
 
- $("score").textContent="FRE "+homeScore+" - "+awayScore+" OPP";
+ updateScore();
+
+ celebrationSide=side;
+ celebrationUntil=performance.now()+3000;
+
+ $("celebration").style.display="block";
+
  resetPositions();
 }
 
@@ -977,6 +868,7 @@ function updateBall(dt){
  ball.z+=ball.vz*dt;
 
  const f=Math.pow(.985,dt*60);
+
  ball.vx*=f;
  ball.vz*=f;
 
@@ -991,6 +883,7 @@ function updateBall(dt){
  if(ball.z< -53||ball.z>53){
   if(Math.abs(ball.x)<5.5){
    goal(ball.z>53?"home":"away");
+   return;
   }else{
    ball.z=clamp(ball.z,-52,52);
    ball.vz*=-.65;
@@ -1007,8 +900,12 @@ function updateBall(dt){
 
    if(p.team==="home"){
     active=p;
+    lastHomeTouch=p;
+    p.matchPoints+=1;
     commentary(p.name+" controls the ball.");
    }else{
+    lastAwayTouch=p;
+    p.matchPoints+=1;
     commentary("The opponents have possession.");
    }
 
@@ -1018,37 +915,118 @@ function updateBall(dt){
  }
 }
 
+function getManOfTheMatch(){
+ let best=null;
+
+ for(const p of players){
+  if(!best||p.matchPoints>best.matchPoints||
+    (p.matchPoints===best.matchPoints&&p.goals>best.goals)){
+   best=p;
+  }
+ }
+
+ return best;
+}
+
+function showHalfTime(){
+ halftimePaused=true;
+ halfTimeReached=true;
+
+ $("halfScore").textContent=
+  "Freetown United "+homeScore+" - "+awayScore+" Opponents";
+
+ $("halfPanel").style.display="flex";
+
+ setMessage("HALF TIME!");
+
+ say("Half time! Freetown United "+homeScore+
+     ", opponents "+awayScore+".");
+}
+
+function continueSecondHalf(){
+ if(!halftimePaused||finished)return;
+
+ halftimePaused=false;
+ $("halfPanel").style.display="none";
+
+ setMessage("SECOND HALF STARTED!");
+
+ say("The second half is underway. Good luck Freetown United!");
+
+ last=performance.now();
+}
+
+function finishMatch(){
+ seconds=300;
+ finished=true;
+ started=false;
+ halftimePaused=false;
+
+ updateClock();
+
+ $("halfPanel").style.display="none";
+ $("celebration").style.display="none";
+
+ const motm=getManOfTheMatch();
+
+ const motmName=motm?
+  motm.name+" ("+(motm.team==="home"?"Freetown United":"Opponents")+")":
+  "No player selected";
+
+ $("finalScore").textContent=
+  "Freetown United "+homeScore+" - "+awayScore+" Opponents";
+
+ $("motmText").textContent="MAN OF THE MATCH: "+motmName;
+
+ $("fullPanel").style.display="flex";
+
+ setMessage("FULL TIME!");
+
+ say("Full time! Freetown United "+homeScore+
+     ", opponents "+awayScore+
+     ". Man of the match is "+motmName+".");
+}
+
 function update(dt){
- if(!started||finished)return;
+ if(!started||finished||halftimePaused)return;
+
+ if(celebrationUntil>0){
+  if(performance.now()<celebrationUntil)return;
+
+  celebrationUntil=0;
+  $("celebration").style.display="none";
+  celebrationSide=null;
+ }
 
  seconds+=dt;
 
- if(seconds>=300){
-  seconds=300;
-  finished=true;
-
-  setMessage("FULL TIME!");
-  $("start").textContent="PLAY AGAIN";
-  $("start").style.display="block";
-
-  say("Full time! The match is over.");
+ if(!halfTimeReached&&seconds>=150){
+  seconds=150;
+  updateClock();
+  showHalfTime();
   return;
  }
 
- $("clock").textContent=
-  String(Math.floor(seconds/60)).padStart(2,"0")+":"+
-  String(Math.floor(seconds%60)).padStart(2,"0");
+ if(seconds>=300){
+  finishMatch();
+  return;
+ }
+
+ updateClock();
 
  updateUser(dt);
  updateAI(home,dt,"home");
  updateAI(away,dt,"away");
+
  updateKeeper(keeper,46,true,dt);
  updateKeeper(oppKeeper,-46,false,dt);
+
  updateBall(dt);
 }
 
 function render(){
  ctx.clearRect(0,0,W,H);
+
  drawPitch();
 
  for(const p of players.slice().sort((a,b)=>a.z-b.z)){
@@ -1060,6 +1038,7 @@ function render(){
 
 function loop(t){
  const dt=Math.min(.04,(t-last)/1000||0);
+
  last=t;
 
  update(dt);
@@ -1068,20 +1047,55 @@ function loop(t){
  requestAnimationFrame(loop);
 }
 
-function startMatch(){
- if(finished){
-  homeScore=0;
-  awayScore=0;
-  seconds=0;
+function resetNewMatch(){
+ homeScore=0;
+ awayScore=0;
+ seconds=0;
 
-  $("score").textContent="FRE 0 - 0 OPP";
-  $("clock").textContent="00:00";
+ finished=false;
+ started=false;
+ halftimePaused=false;
+ halfTimeReached=false;
 
-  finished=false;
-  resetForNewMatch();
+ celebrationUntil=0;
+ celebrationSide=null;
+
+ lastHomeTouch=null;
+ lastAwayTouch=null;
+
+ keeperSaveCooldown=0;
+ opponentSaveCooldown=0;
+
+ for(const p of players){
+  p.goals=0;
+  p.matchPoints=0;
+  p.cool=0;
  }
 
+ $("score").textContent="FRE 0 - 0 OPP";
+ $("clock").textContent="00:00";
+
+ $("halfPanel").style.display="none";
+ $("fullPanel").style.display="none";
+ $("celebration").style.display="none";
+
+ $("start").textContent="START MATCH";
+ $("start").style.display="block";
+
+ resetPositions();
+
+ setMessage("TAP START TO PLAY");
+}
+
+function startMatch(){
+ if(finished){
+  resetNewMatch();
+ }
+
+ if(halftimePaused)return;
+
  started=true;
+
  $("start").style.display="none";
 
  setMessage("MATCH STARTED - GOOD LUCK!");
@@ -1093,8 +1107,16 @@ function startMatch(){
 
 $("start").addEventListener("click",startMatch);
 
+$("continueMatch").addEventListener("click",continueSecondHalf);
+
+$("replay").addEventListener("click",()=>{
+ resetNewMatch();
+ startMatch();
+});
+
 window.addEventListener("keydown",e=>{
  const k=e.key.toLowerCase();
+
  keys[k]=true;
 
  if(e.code==="Space"){
@@ -1156,7 +1178,6 @@ $("switch").addEventListener("pointerdown",e=>{
 });
 
 setMessage("TAP START TO PLAY");
-refreshSubOptions();
 
 requestAnimationFrame(loop);
 
