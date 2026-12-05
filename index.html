@@ -29,6 +29,12 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #tackle{background:#ef6969}
 #switch{background:#8de06d}
 #start{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);padding:13px 22px;border:0;border-radius:12px;background:#f2c52e;color:#15251b;font-weight:900;font-size:16px;box-shadow:0 4px 18px #0008}
+#subButton{position:fixed;z-index:8;left:8px;top:8px;padding:9px 11px;border:1px solid #ffffff99;border-radius:9px;background:#142b23;color:#fff;font-weight:bold;font-size:11px}
+#subPanel .panel{max-height:85vh;overflow:auto}
+#subPanel label{display:block;text-align:left;margin:14px 0 6px;font-size:13px;color:#f2c52e}
+#subPanel select{width:100%;padding:12px;border:1px solid #ffffff66;border-radius:8px;background:#fff;color:#14251b;font-size:14px}
+#subPanel button.secondary{background:#d8e1dc;margin-left:6px}
+#subStatus{font-size:13px;color:#ffe34b;min-height:18px}
 .overlay{display:none;position:fixed;z-index:20;inset:0;background:#000c;align-items:center;justify-content:center;padding:20px}
 .panel{width:min(90%,360px);padding:25px 20px;border:2px solid #f2c52e;border-radius:18px;background:#10271c;color:white;text-align:center;box-shadow:0 8px 30px #000b}
 .panel h1{margin:0 0 12px;color:#f2c52e;font-size:30px}
@@ -54,6 +60,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 </div>
 
 <button id="sound" type="button">SOUND: OFF</button>
+<button id="subButton" type="button">SUBSTITUTIONS (0/5)</button>
 
 <div id="help">
  Move: WASD / arrows<br>
@@ -96,6 +103,19 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   <p id="finalScore">Freetown United 0 - 0 Opponents</p>
   <p id="motmText">Man of the Match: To be announced</p>
   <button id="replay">PLAY AGAIN</button>
+ </div>
+</div>
+
+<div class="overlay" id="subPanel">
+ <div class="panel">
+  <h1>SUBSTITUTIONS</h1>
+  <p id="subStatus">Choose a player to take off and a substitute to bring on.</p>
+  <label for="subOut">PLAYER TO TAKE OFF</label>
+  <select id="subOut"></select>
+  <label for="subIn">SUBSTITUTE TO BRING ON</label>
+  <select id="subIn"></select>
+  <button id="makeSub">CONFIRM SUBSTITUTION</button>
+  <button class="secondary" id="closeSubs">CLOSE</button>
  </div>
 </div>
 
@@ -352,6 +372,26 @@ makePlayer("Away RW","away","RW",22,-4);
 
 ball={x:0,z:8,vx:0,vz:0};
 
+const startingHome=home.slice();
+
+const startingBench=[
+ {name:"Mohamed Kamara",team:"home",role:"ST",x:0,z:-14,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
+ {name:"Abdul Sesay",team:"home",role:"CM",x:10,z:18,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
+ {name:"Ibrahim Bangura",team:"home",role:"CB",x:8,z:35,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
+ {name:"Kallon",team:"home",role:"LW",x:-22,z:2,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
+ {name:"Sorie",team:"home",role:"RB",x:-25,z:32,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
+ {name:"Mustapha",team:"home",role:"GK",x:0,z:46,speed:3.5,phase:0,cool:0,goals:0,matchPoints:0},
+ {name:"Alie Conteh",team:"home",role:"RW",x:22,z:2,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0}
+];
+
+let bench=startingBench.map(p=>({...p}));
+let substitutionsMade=0;
+const MAX_SUBSTITUTIONS=5;
+
+function updateSubButton(){
+ $("subButton").textContent="SUBSTITUTIONS ("+substitutionsMade+"/"+MAX_SUBSTITUTIONS+")";
+}
+
 function resetPositions(){
  for(const p of players){
   p.x=p.homeX;
@@ -370,6 +410,139 @@ function resetPositions(){
  lastHomeTouch=null;
  lastAwayTouch=null;
 }
+
+function refreshSubChoices(){
+ const out=$("subOut");
+ const incoming=$("subIn");
+
+ out.innerHTML="";
+ incoming.innerHTML="";
+
+ for(const p of home){
+  if(p.role==="GK")continue;
+
+  const option=document.createElement("option");
+  option.value=p.name;
+  option.textContent=p.name+" ("+p.role+")";
+  out.appendChild(option);
+ }
+
+ for(const p of bench){
+  if(p.role==="GK")continue;
+
+  const option=document.createElement("option");
+  option.value=p.name;
+  option.textContent=p.name+" ("+p.role+")";
+  incoming.appendChild(option);
+ }
+
+ $("subStatus").textContent=
+  "Substitutions used: "+substitutionsMade+" of "+MAX_SUBSTITUTIONS+". Goalkeepers cannot be substituted.";
+}
+
+function openSubstitutions(){
+ if(finished||!started){
+  refreshSubChoices();
+  $("subStatus").textContent="Start the match before making substitutions.";
+  $("subPanel").style.display="flex";
+  return;
+ }
+
+ if(substitutionsMade>=MAX_SUBSTITUTIONS){
+  $("subStatus").textContent="You have used all 5 substitutions.";
+  refreshSubChoices();
+  $("subPanel").style.display="flex";
+  return;
+ }
+
+ refreshSubChoices();
+ $("subPanel").style.display="flex";
+}
+
+function makeSubstitution(){
+ if(!started||finished){
+  $("subStatus").textContent="You can make substitutions during the match or at half-time.";
+  return;
+ }
+
+ if(substitutionsMade>=MAX_SUBSTITUTIONS){
+  $("subStatus").textContent="You have used all 5 substitutions.";
+  return;
+ }
+
+ const outgoing=home.find(p=>p.name===$("subOut").value);
+ const benchIndex=bench.findIndex(p=>p.name===$("subIn").value);
+ const incoming=bench[benchIndex];
+
+ if(!outgoing||!incoming){
+  $("subStatus").textContent="Please choose both players.";
+  return;
+ }
+
+ if(outgoing.role==="GK"||incoming.role==="GK"){
+  $("subStatus").textContent="Goalkeeper substitutions are not available.";
+  return;
+ }
+
+ const index=home.indexOf(outgoing);
+ const slot={
+  x:outgoing.homeX,
+  z:outgoing.homeZ,
+  role:outgoing.role
+ };
+
+ incoming.role=slot.role;
+ incoming.homeX=slot.x;
+ incoming.homeZ=slot.z;
+ incoming.x=slot.x;
+ incoming.z=slot.z;
+ incoming.vx=0;
+ incoming.vz=0;
+ incoming.cool=0;
+ incoming.goals=incoming.goals||0;
+ incoming.matchPoints=incoming.matchPoints||0;
+
+ if(carrier===outgoing){
+  carrier=incoming;
+ }
+
+ if(active===outgoing){
+  active=incoming;
+ }
+
+ home[index]=incoming;
+
+ players=players.filter(p=>p!==outgoing);
+ players.push(incoming);
+
+ bench.splice(benchIndex,1);
+ bench.push(outgoing);
+
+ substitutionsMade++;
+ updateSubButton();
+
+ $("subStatus").textContent=
+  outgoing.name+" replaced by "+incoming.name+".";
+
+ setMessage("SUBSTITUTION: "+incoming.name.toUpperCase()+" ON");
+
+ commentary("Substitution for Freetown United. "+
+  incoming.name+" replaces "+outgoing.name+".");
+
+ refreshSubChoices();
+
+ if(bench.filter(p=>p.role!=="GK").length===0){
+  $("makeSub").disabled=true;
+ }
+}
+
+$("subButton").addEventListener("click",openSubstitutions);
+
+$("makeSub").addEventListener("click",makeSubstitution);
+
+$("closeSubs").addEventListener("click",()=>{
+ $("subPanel").style.display="none";
+});
 
 function project(x,z){
  const horizon=H*.13;
@@ -1048,6 +1221,13 @@ function loop(t){
 }
 
 function resetNewMatch(){
+ home=startingHome.slice();
+ bench=startingBench.map(p=>({...p}));
+ players=home.concat(away);
+
+ substitutionsMade=0;
+ updateSubButton();
+
  homeScore=0;
  awayScore=0;
  seconds=0;
@@ -1081,6 +1261,7 @@ function resetNewMatch(){
 
  $("start").textContent="START MATCH";
  $("start").style.display="block";
+ $("makeSub").disabled=false;
 
  resetPositions();
 
@@ -1178,6 +1359,8 @@ $("switch").addEventListener("pointerdown",e=>{
 });
 
 setMessage("TAP START TO PLAY");
+updateSubButton();
+refreshSubChoices();
 
 requestAnimationFrame(loop);
 
