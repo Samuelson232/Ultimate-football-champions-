@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -35,6 +34,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #subPanel select{width:100%;padding:12px;border:1px solid #ffffff66;border-radius:8px;background:#fff;color:#14251b;font-size:14px}
 #subPanel button.secondary{background:#d8e1dc;margin-left:6px}
 #subStatus{font-size:13px;color:#ffe34b;min-height:18px}
+
 .overlay{display:none;position:fixed;z-index:20;inset:0;background:#000c;align-items:center;justify-content:center;padding:20px}
 .panel{width:min(90%,360px);padding:25px 20px;border:2px solid #f2c52e;border-radius:18px;background:#10271c;color:white;text-align:center;box-shadow:0 8px 30px #000b}
 .panel h1{margin:0 0 12px;color:#f2c52e;font-size:30px}
@@ -56,6 +56,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
  <div id="score">FRE 0 - 0 OPP</div>
  <div id="teams">FREETOWN UNITED vs OPPONENTS</div>
  <div id="clock">00:00</div>
+ <div id="fitness" style="font-size:12px;color:#7dff9b;margin-top:4px">FITNESS: 100%</div>
  <div id="message">TAP START TO PLAY</div>
 </div>
 
@@ -67,7 +68,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
  Shoot: SPACE<br>
  Pass: P<br>
  Tackle: T<br>
- Switch: C
+ Switch: C<br> Sprint: SHIFT / SPRINT BUTTON
 </div>
 
 <div id="pad">
@@ -78,6 +79,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 </div>
 
 <div id="actions">
+ <button class="act" id="sprint" style="background:#7dff9b">SPRINT</button>
  <button class="act" id="switch">SWITCH</button>
  <button class="act" id="tackle">TACKLE</button>
  <button class="act" id="pass">PASS</button>
@@ -105,7 +107,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   <button id="replay">PLAY AGAIN</button>
  </div>
 </div>
-
 <div class="overlay" id="subPanel">
  <div class="panel">
   <h1>SUBSTITUTIONS</h1>
@@ -330,7 +331,9 @@ function makePlayer(name,team,role,x,z){
   phase:rand(0,6),
   cool:0,
   goals:0,
-  matchPoints:0
+  matchPoints:0,
+  fitness:100,
+  injuredUntil:0
  };
 
  players.push(p);
@@ -373,17 +376,15 @@ makePlayer("Away RW","away","RW",22,-4);
 ball={x:0,z:8,vx:0,vz:0};
 
 const startingHome=home.slice();
-
 const startingBench=[
- {name:"Mohamed Kamara",team:"home",role:"ST",x:0,z:-14,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
- {name:"Abdul Sesay",team:"home",role:"CM",x:10,z:18,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
- {name:"Ibrahim Bangura",team:"home",role:"CB",x:8,z:35,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
- {name:"Kallon",team:"home",role:"LW",x:-22,z:2,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
- {name:"Sorie",team:"home",role:"RB",x:-25,z:32,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0},
- {name:"Mustapha",team:"home",role:"GK",x:0,z:46,speed:3.5,phase:0,cool:0,goals:0,matchPoints:0},
- {name:"Alie Conteh",team:"home",role:"RW",x:22,z:2,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0}
+ {name:"Mohamed Kamara",team:"home",role:"ST",x:0,z:-14,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0,fitness:100,injuredUntil:0},
+ {name:"Abdul Sesay",team:"home",role:"CM",x:10,z:18,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0,fitness:100,injuredUntil:0},
+ {name:"Ibrahim Bangura",team:"home",role:"CB",x:8,z:35,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0,fitness:100,injuredUntil:0},
+ {name:"Kallon",team:"home",role:"LW",x:-22,z:2,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0,fitness:100,injuredUntil:0},
+ {name:"Sorie",team:"home",role:"RB",x:-25,z:32,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0,fitness:100,injuredUntil:0},
+ {name:"Mustapha",team:"home",role:"GK",x:0,z:46,speed:3.5,phase:0,cool:0,goals:0,matchPoints:0,fitness:100,injuredUntil:0},
+ {name:"Alie Conteh",team:"home",role:"RW",x:22,z:2,speed:5.2,phase:0,cool:0,goals:0,matchPoints:0,fitness:100,injuredUntil:0}
 ];
-
 let bench=startingBench.map(p=>({...p}));
 let substitutionsMade=0;
 const MAX_SUBSTITUTIONS=5;
@@ -412,15 +413,12 @@ function resetPositions(){
 }
 
 function refreshSubChoices(){
- const out=$("subOut");
- const incoming=$("subIn");
-
+ const out=$("subOut"),incoming=$("subIn");
  out.innerHTML="";
  incoming.innerHTML="";
 
  for(const p of home){
   if(p.role==="GK")continue;
-
   const option=document.createElement("option");
   option.value=p.name;
   option.textContent=p.name+" ("+p.role+")";
@@ -429,32 +427,28 @@ function refreshSubChoices(){
 
  for(const p of bench){
   if(p.role==="GK")continue;
-
   const option=document.createElement("option");
   option.value=p.name;
   option.textContent=p.name+" ("+p.role+")";
   incoming.appendChild(option);
  }
 
- $("subStatus").textContent=
-  "Substitutions used: "+substitutionsMade+" of "+MAX_SUBSTITUTIONS+". Goalkeepers cannot be substituted.";
+ $("subStatus").textContent="Substitutions used: "+substitutionsMade+" of "+MAX_SUBSTITUTIONS+". Goalkeepers cannot be substituted.";
 }
 
 function openSubstitutions(){
  if(finished||!started){
-  refreshSubChoices();
   $("subStatus").textContent="Start the match before making substitutions.";
   $("subPanel").style.display="flex";
+  refreshSubChoices();
   return;
  }
-
  if(substitutionsMade>=MAX_SUBSTITUTIONS){
   $("subStatus").textContent="You have used all 5 substitutions.";
-  refreshSubChoices();
   $("subPanel").style.display="flex";
+  refreshSubChoices();
   return;
  }
-
  refreshSubChoices();
  $("subPanel").style.display="flex";
 }
@@ -464,7 +458,6 @@ function makeSubstitution(){
   $("subStatus").textContent="You can make substitutions during the match or at half-time.";
   return;
  }
-
  if(substitutionsMade>=MAX_SUBSTITUTIONS){
   $("subStatus").textContent="You have used all 5 substitutions.";
   return;
@@ -478,18 +471,13 @@ function makeSubstitution(){
   $("subStatus").textContent="Please choose both players.";
   return;
  }
-
  if(outgoing.role==="GK"||incoming.role==="GK"){
   $("subStatus").textContent="Goalkeeper substitutions are not available.";
   return;
  }
 
  const index=home.indexOf(outgoing);
- const slot={
-  x:outgoing.homeX,
-  z:outgoing.homeZ,
-  role:outgoing.role
- };
+ const slot={x:outgoing.homeX,z:outgoing.homeZ,role:outgoing.role};
 
  incoming.role=slot.role;
  incoming.homeX=slot.x;
@@ -505,13 +493,11 @@ function makeSubstitution(){
  if(carrier===outgoing){
   carrier=incoming;
  }
-
  if(active===outgoing){
   active=incoming;
  }
 
  home[index]=incoming;
-
  players=players.filter(p=>p!==outgoing);
  players.push(incoming);
 
@@ -521,13 +507,10 @@ function makeSubstitution(){
  substitutionsMade++;
  updateSubButton();
 
- $("subStatus").textContent=
-  outgoing.name+" replaced by "+incoming.name+".";
-
+ $("subStatus").textContent=outgoing.name+" replaced by "+incoming.name+".";
  setMessage("SUBSTITUTION: "+incoming.name.toUpperCase()+" ON");
 
- commentary("Substitution for Freetown United. "+
-  incoming.name+" replaces "+outgoing.name+".");
+ commentary("Substitution for Freetown United. "+incoming.name+" replaces "+outgoing.name+".");
 
  refreshSubChoices();
 
@@ -537,13 +520,8 @@ function makeSubstitution(){
 }
 
 $("subButton").addEventListener("click",openSubstitutions);
-
 $("makeSub").addEventListener("click",makeSubstitution);
-
-$("closeSubs").addEventListener("click",()=>{
- $("subPanel").style.display="none";
-});
-
+$("closeSubs").addEventListener("click",()=>{$("subPanel").style.display="none";});
 function project(x,z){
  const horizon=H*.13;
  const base=H*.91;
@@ -718,9 +696,12 @@ function moveToward(p,x,z,dt,speed=p.speed){
  const dx=x-p.x;
  const dz=z-p.z;
  const d=Math.hypot(dx,dz);
+ const tiredFactor=0.55+(p.fitness/100)*0.45;
+ const injuryFactor=seconds<p.injuredUntil?0.55:1;
+ const actualSpeed=speed*tiredFactor*injuryFactor;
 
  if(d>.2){
-  const step=Math.min(d,speed*dt);
+  const step=Math.min(d,actualSpeed*dt);
 
   p.x+=dx/d*step;
   p.z+=dz/d*step;
@@ -764,9 +745,17 @@ function updateUser(dt){
   dx/=n;
   dz/=n;
 
-  active.x+=dx*8*dt;
-  active.z+=dz*8*dt;
+  const sprinting=!!(keys.shift||keys.sprint) && active.fitness>5 && seconds>=active.injuredUntil;
+  const movementSpeed=sprinting?12:8;
+  active.x+=dx*movementSpeed*dt;
+  active.z+=dz*movementSpeed*dt;
   active.angle=Math.atan2(dx,dz);
+
+  if(sprinting){
+   active.fitness=Math.max(0,active.fitness-9*dt);
+  }else{
+   active.fitness=Math.min(100,active.fitness+2*dt);
+  }
  }
 
  active.x=clamp(active.x,-32,32);
@@ -956,8 +945,14 @@ function tackle(){
 
   active.matchPoints+=2;
 
-  setMessage("GREAT TACKLE!");
-  commentary("Excellent tackle by "+active.name+"!");
+  if(Math.random()<0.12){
+   active.injuredUntil=seconds+35;
+   setMessage(active.name.toUpperCase()+" IS INJURED!");
+   commentary(active.name+" has picked up an injury!");
+  }else{
+   setMessage("GREAT TACKLE!");
+   commentary("Excellent tackle by "+active.name+"!");
+  }
   beep(300,.1);
 
  }else{
@@ -1160,6 +1155,21 @@ function finishMatch(){
      ". Man of the match is "+motmName+".");
 }
 
+function updateFitness(dt){
+ for(const p of players){
+  // Everyone gradually uses energy during the match.
+  p.fitness=Math.max(0,p.fitness-0.18*dt);
+  if(seconds>=p.injuredUntil)p.injuredUntil=0;
+ }
+}
+
+function updateFitnessDisplay(){
+ if(!active)return;
+ const injured=seconds<active.injuredUntil;
+ $("fitness").textContent="FITNESS: "+Math.round(active.fitness)+"%"+(injured?" | INJURED":"");
+ $("fitness").style.color=injured?"#ff6969":active.fitness<30?"#ff9b42":"#7dff9b";
+}
+
 function update(dt){
  if(!started||finished||halftimePaused)return;
 
@@ -1187,6 +1197,8 @@ function update(dt){
 
  updateClock();
 
+ updateFitness(dt);
+ updateFitnessDisplay();
  updateUser(dt);
  updateAI(home,dt,"home");
  updateAI(away,dt,"away");
@@ -1224,10 +1236,8 @@ function resetNewMatch(){
  home=startingHome.slice();
  bench=startingBench.map(p=>({...p}));
  players=home.concat(away);
-
  substitutionsMade=0;
  updateSubButton();
-
  homeScore=0;
  awayScore=0;
  seconds=0;
@@ -1250,6 +1260,8 @@ function resetNewMatch(){
   p.goals=0;
   p.matchPoints=0;
   p.cool=0;
+  p.fitness=100;
+  p.injuredUntil=0;
  }
 
  $("score").textContent="FRE 0 - 0 OPP";
@@ -1266,6 +1278,7 @@ function resetNewMatch(){
  resetPositions();
 
  setMessage("TAP START TO PLAY");
+ updateFitnessDisplay();
 }
 
 function startMatch(){
@@ -1358,9 +1371,17 @@ $("switch").addEventListener("pointerdown",e=>{
  switchPlayer();
 });
 
+const sprintButton=$("sprint");
+sprintButton.addEventListener("pointerdown",e=>{e.preventDefault();keys.sprint=true;});
+const stopSprint=e=>{if(e)e.preventDefault();keys.sprint=false;};
+sprintButton.addEventListener("pointerup",stopSprint);
+sprintButton.addEventListener("pointercancel",stopSprint);
+sprintButton.addEventListener("lostpointercapture",stopSprint);
+
 setMessage("TAP START TO PLAY");
 updateSubButton();
 refreshSubChoices();
+updateFitnessDisplay();
 
 requestAnimationFrame(loop);
 
